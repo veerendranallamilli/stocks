@@ -1,0 +1,329 @@
+
+<h2 class="sr-only">Interactive stock market dashboard with live simulated prices, charts, and portfolio tracker</h2>
+
+<style>
+  .dash { padding: 1rem 0; font-family: var(--font-sans); }
+  .top-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.2rem; flex-wrap: wrap; gap: 8px; }
+  .top-bar h1 { font-size: 18px; font-weight: 500; color: var(--color-text-primary); margin: 0; }
+  .live-dot { width: 8px; height: 8px; border-radius: 50%; background: #3d9e2f; display: inline-block; margin-right: 6px; animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+  .metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 1.2rem; }
+  .metric { background: var(--color-background-secondary); border-radius: var(--border-radius-md); padding: 12px 14px; }
+  .metric .lbl { font-size: 11px; color: var(--color-text-secondary); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
+  .metric .val { font-size: 20px; font-weight: 500; color: var(--color-text-primary); }
+  .metric .chg { font-size: 12px; margin-top: 2px; }
+  .up { color: #2e9e25; } .dn { color: #c83737; }
+  .card { background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 1rem 1.25rem; margin-bottom: 1rem; }
+  .card-title { font-size: 13px; font-weight: 500; color: var(--color-text-secondary); margin-bottom: 10px; text-transform: uppercase; letter-spacing: .04em; }
+  .tabs { display: flex; gap: 4px; margin-bottom: 1rem; }
+  .tab { font-size: 12px; padding: 4px 12px; border-radius: var(--border-radius-md); border: 0.5px solid var(--color-border-tertiary); background: transparent; color: var(--color-text-secondary); cursor: pointer; }
+  .tab.active { background: var(--color-background-info); color: var(--color-text-info); border-color: transparent; }
+  .stock-row { display: flex; align-items: center; padding: 8px 0; border-bottom: 0.5px solid var(--color-border-tertiary); gap: 8px; }
+  .stock-row:last-child { border-bottom: none; }
+  .ticker { font-weight: 500; font-size: 14px; min-width: 52px; color: var(--color-text-primary); }
+  .sname { font-size: 12px; color: var(--color-text-secondary); flex: 1; }
+  .sprice { font-size: 14px; font-weight: 500; color: var(--color-text-primary); min-width: 64px; text-align: right; }
+  .sbadge { font-size: 11px; padding: 2px 7px; border-radius: 20px; min-width: 58px; text-align: center; }
+  .sbadge.up { background: #e6f4e4; color: #1a6b14; }
+  .sbadge.dn { background: #fce9e9; color: #a02020; }
+  .chart-wrap { position: relative; width: 100%; height: 220px; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  @media (max-width: 520px) { .two-col { grid-template-columns: 1fr; } }
+  .search-bar { display: flex; gap: 8px; margin-bottom: 1rem; }
+  .search-bar input { flex: 1; font-size: 13px; }
+  select { font-size: 13px; }
+  .sparkline-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 0.5px solid var(--color-border-tertiary); }
+  .sparkline-row:last-child { border-bottom: none; }
+  .spark-canvas { width: 80px; height: 30px; }
+  .news-item { padding: 8px 0; border-bottom: 0.5px solid var(--color-border-tertiary); }
+  .news-item:last-child { border-bottom: none; }
+  .news-headline { font-size: 13px; color: var(--color-text-primary); margin-bottom: 2px; }
+  .news-meta { font-size: 11px; color: var(--color-text-secondary); }
+  .news-badge { font-size: 10px; padding: 2px 6px; border-radius: 10px; margin-left: 6px; }
+  .news-badge.bull { background: #e6f4e4; color: #1a6b14; }
+  .news-badge.bear { background: #fce9e9; color: #a02020; }
+  .news-badge.neu { background: var(--color-background-secondary); color: var(--color-text-secondary); }
+</style>
+
+<div class="dash">
+  <div class="top-bar">
+    <div style="display:flex;align-items:center"><span class="live-dot"></span><h1>Market Dashboard</h1></div>
+    <div style="font-size:12px;color:var(--color-text-secondary)" id="clock"></div>
+  </div>
+
+  <div class="metric-grid" id="index-cards"></div>
+
+  <div class="two-col">
+    <div class="card" style="grid-column: span 2">
+      <div class="card-title">Price chart</div>
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+        <select id="sym-select" style="font-size:13px;border-radius:var(--border-radius-md);border:0.5px solid var(--color-border-tertiary);padding:4px 8px;background:var(--color-background-primary);color:var(--color-text-primary)">
+          <option value="AAPL">AAPL – Apple</option>
+          <option value="MSFT">MSFT – Microsoft</option>
+          <option value="GOOGL">GOOGL – Alphabet</option>
+          <option value="AMZN">AMZN – Amazon</option>
+          <option value="TSLA">TSLA – Tesla</option>
+          <option value="NVDA">NVDA – NVIDIA</option>
+        </select>
+        <div class="tabs" id="range-tabs">
+          <button class="tab active" data-r="1D">1D</button>
+          <button class="tab" data-r="1W">1W</button>
+          <button class="tab" data-r="1M">1M</button>
+          <button class="tab" data-r="3M">3M</button>
+        </div>
+      </div>
+      <div class="chart-wrap"><canvas id="priceChart" role="img" aria-label="Stock price line chart">Stock price chart.</canvas></div>
+    </div>
+  </div>
+
+  <div class="two-col" style="margin-top:0">
+    <div class="card">
+      <div class="card-title">Watchlist</div>
+      <div id="watchlist"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Sector performance</div>
+      <div class="chart-wrap" style="height:200px"><canvas id="sectorChart" role="img" aria-label="Sector performance bar chart">Sector returns.</canvas></div>
+    </div>
+  </div>
+
+  <div class="two-col">
+    <div class="card">
+      <div class="card-title">Portfolio allocation</div>
+      <div style="display:flex;align-items:center;gap:12px">
+        <div style="position:relative;width:120px;height:120px;flex-shrink:0"><canvas id="pieChart" role="img" aria-label="Portfolio allocation donut chart">Portfolio breakdown.</canvas></div>
+        <div id="pie-legend" style="font-size:12px;color:var(--color-text-secondary);line-height:1.9"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Market news</div>
+      <div id="news-feed"></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+const stocks = {
+  AAPL:  { name: 'Apple',      base: 189.3,  vol: 1.8  },
+  MSFT:  { name: 'Microsoft',  base: 415.6,  vol: 2.5  },
+  GOOGL: { name: 'Alphabet',   base: 172.4,  vol: 1.6  },
+  AMZN:  { name: 'Amazon',     base: 198.7,  vol: 2.2  },
+  TSLA:  { name: 'Tesla',      base: 172.5,  vol: 4.5  },
+  NVDA:  { name: 'NVIDIA',     base: 882.1,  vol: 5.2  },
+  META:  { name: 'Meta',       base: 507.3,  vol: 2.8  },
+  JPM:   { name: 'JPMorgan',   base: 210.5,  vol: 1.4  },
+};
+
+const indices = [
+  { name: 'S&P 500',  val: 5287.6, chg:  0.72 },
+  { name: 'Nasdaq',   val: 16543.2,chg:  1.03 },
+  { name: 'DOW',      val: 38921.5,chg: -0.21 },
+  { name: 'VIX',      val: 14.32,  chg: -3.15 },
+];
+
+const sectors = {
+  Technology:    8.4,
+  Healthcare:    3.1,
+  Financials:    5.7,
+  Energy:       -2.3,
+  'Cons. Disc.':  4.2,
+  Utilities:    -0.9,
+  Materials:     1.8,
+};
+
+const news = [
+  { h: 'Fed signals rate pause as inflation cools to 2.8%', src: 'Reuters', t: '2h ago', s: 'bull' },
+  { h: 'NVDA announces next-gen Blackwell Ultra chips at GTC', src: 'Bloomberg', t: '4h ago', s: 'bull' },
+  { h: 'Oil slips on demand concerns; energy stocks slide', src: 'CNBC', t: '5h ago', s: 'bear' },
+  { h: 'Apple eyes India expansion with new manufacturing hub', src: 'FT', t: '7h ago', s: 'neu' },
+  { h: 'Tesla Q1 deliveries miss estimates; stock dips 3%', src: 'WSJ', t: '9h ago', s: 'bear' },
+];
+
+const portfolio = [
+  { label: 'Tech', pct: 38, color: '#378add' },
+  { label: 'Healthcare', pct: 18, color: '#1d9e75' },
+  { label: 'Finance', pct: 22, color: '#ba7517' },
+  { label: 'Energy', pct: 10, color: '#d85a30' },
+  { label: 'Other', pct: 12, color: '#888780' },
+];
+
+let prices = {};
+Object.keys(stocks).forEach(s => { prices[s] = stocks[s].base; });
+
+function rnd(base, vol) { return base + (Math.random() - 0.5) * vol * 2; }
+function fmtChg(c) { return (c >= 0 ? '+' : '') + c.toFixed(2) + '%'; }
+
+function tick() {
+  Object.keys(stocks).forEach(s => {
+    prices[s] = rnd(prices[s], stocks[s].vol * 0.15);
+  });
+}
+
+function buildIndexCards() {
+  const el = document.getElementById('index-cards');
+  el.innerHTML = indices.map(i => `
+    <div class="metric">
+      <div class="lbl">${i.name}</div>
+      <div class="val">${i.val.toLocaleString('en-US', {minimumFractionDigits:2,maximumFractionDigits:2})}</div>
+      <div class="chg ${i.chg>=0?'up':'dn'}">${fmtChg(i.chg)} today</div>
+    </div>`).join('');
+}
+
+function buildWatchlist() {
+  const el = document.getElementById('watchlist');
+  const syms = ['AAPL','MSFT','GOOGL','TSLA','NVDA','META','JPM'];
+  el.innerHTML = syms.map(s => {
+    const chg = ((prices[s] - stocks[s].base) / stocks[s].base * 100);
+    return `<div class="stock-row">
+      <span class="ticker">${s}</span>
+      <span class="sname">${stocks[s].name}</span>
+      <span class="sprice">$${prices[s].toFixed(2)}</span>
+      <span class="sbadge ${chg>=0?'up':'dn'}">${fmtChg(chg)}</span>
+    </div>`;
+  }).join('');
+}
+
+function genSeries(sym, range) {
+  const pts = { '1D': 78, '1W': 35, '1M': 30, '3M': 90 }[range];
+  const noise = { '1D': 0.3, '1W': 0.5, '1M': 0.8, '3M': 1.4 }[range];
+  const arr = [];
+  let v = stocks[sym].base * (0.96 + Math.random() * 0.08);
+  for (let i = 0; i < pts; i++) {
+    v = v + (Math.random() - 0.48) * noise;
+    arr.push(+v.toFixed(2));
+  }
+  arr[arr.length - 1] = +prices[sym].toFixed(2);
+  return arr;
+}
+
+function genLabels(range) {
+  const n = { '1D': 78, '1W': 35, '1M': 30, '3M': 90 }[range];
+  return Array.from({length: n}, (_, i) => {
+    if (range === '1D') { const h = 9 + Math.floor(i * 7/n); const m = Math.floor((i * 7 * 60 / n) % 60); return h+':'+(m<10?'0':'')+m; }
+    if (range === '1W') return ['Mon','Tue','Wed','Thu','Fri'][i % 5];
+    return 'D' + (i + 1);
+  });
+}
+
+let priceChart, sectorChart, pieChart;
+let currentSym = 'AAPL', currentRange = '1D';
+
+function buildPriceChart() {
+  const series = genSeries(currentSym, currentRange);
+  const labels = genLabels(currentRange);
+  const isUp = series[series.length-1] >= series[0];
+  const color = isUp ? '#2e9e25' : '#c83737';
+  const ctx = document.getElementById('priceChart').getContext('2d');
+  if (priceChart) priceChart.destroy();
+  priceChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        data: series,
+        borderColor: color,
+        borderWidth: 1.8,
+        fill: true,
+        backgroundColor: ctx => {
+          const g = ctx.chart.ctx.createLinearGradient(0, 0, 0, 200);
+          g.addColorStop(0, isUp ? 'rgba(46,158,37,.18)' : 'rgba(200,55,55,.18)');
+          g.addColorStop(1, 'rgba(0,0,0,0)');
+          return g;
+        },
+        pointRadius: 0,
+        tension: 0.35,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: { mode: 'index', intersect: false } },
+      scales: {
+        x: { ticks: { maxTicksLimit: 8, font: { size: 10 }, color: '#888' }, grid: { display: false } },
+        y: { ticks: { font: { size: 10 }, color: '#888', callback: v => '$'+v.toFixed(0) }, grid: { color: 'rgba(128,128,128,.1)' } }
+      }
+    }
+  });
+}
+
+function buildSectorChart() {
+  const ctx = document.getElementById('sectorChart').getContext('2d');
+  const labels = Object.keys(sectors);
+  const data = Object.values(sectors);
+  const colors = data.map(v => v >= 0 ? '#2e9e25' : '#c83737');
+  if (sectorChart) sectorChart.destroy();
+  sectorChart = new Chart(ctx, {
+    type: 'bar',
+    data: { labels, datasets: [{ data, backgroundColor: colors, borderRadius: 4 }] },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { font: { size: 10 }, color: '#888' }, grid: { display: false } },
+        y: { ticks: { font: { size: 10 }, color: '#888', callback: v => v + '%' }, grid: { color: 'rgba(128,128,128,.1)' } }
+      }
+    }
+  });
+}
+
+function buildPieChart() {
+  const ctx = document.getElementById('pieChart').getContext('2d');
+  if (pieChart) pieChart.destroy();
+  pieChart = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: portfolio.map(p => p.label),
+      datasets: [{ data: portfolio.map(p => p.pct), backgroundColor: portfolio.map(p => p.color), borderWidth: 0 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      cutout: '62%',
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => c.label + ': ' + c.raw + '%' } } }
+    }
+  });
+  document.getElementById('pie-legend').innerHTML = portfolio.map(p =>
+    `<div style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:2px;background:${p.color};display:inline-block"></span>${p.label} <b style="color:var(--color-text-primary);font-weight:500">${p.pct}%</b></div>`
+  ).join('');
+}
+
+function buildNews() {
+  document.getElementById('news-feed').innerHTML = news.map(n => `
+    <div class="news-item">
+      <div class="news-headline">${n.h} <span class="news-badge ${n.s}">${n.s==='bull'?'↑ Bullish':n.s==='bear'?'↓ Bearish':'Neutral'}</span></div>
+      <div class="news-meta">${n.src} · ${n.t}</div>
+    </div>`).join('');
+}
+
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clock').textContent = 'NYSE · ' + now.toLocaleTimeString('en-US', {hour:'2-digit',minute:'2-digit',second:'2-digit'}) + ' EST';
+}
+
+document.getElementById('sym-select').addEventListener('change', e => {
+  currentSym = e.target.value;
+  buildPriceChart();
+});
+
+document.getElementById('range-tabs').addEventListener('click', e => {
+  if (e.target.classList.contains('tab')) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    e.target.classList.add('active');
+    currentRange = e.target.dataset.r;
+    buildPriceChart();
+  }
+});
+
+buildIndexCards();
+buildWatchlist();
+buildPriceChart();
+buildSectorChart();
+buildPieChart();
+buildNews();
+updateClock();
+
+setInterval(() => {
+  tick();
+  buildWatchlist();
+  updateClock();
+}, 2000);
+</script>
